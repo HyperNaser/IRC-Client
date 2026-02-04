@@ -41,15 +41,6 @@ int main(int argc, char *argv[]){
         return EXIT_FAILURE;
     }
 
-    puts("Connecting...");
-    if (connect(fd_server, server_address->ai_addr, server_address->ai_addrlen)){
-        perror("Connect failed");
-        return EXIT_FAILURE;
-    }
-    freeaddrinfo(server_address);
-
-    puts("Connected.");
-
     char nickname[16];
     unsigned int nickname_len = 0;
     regex_t regex;
@@ -84,6 +75,15 @@ int main(int argc, char *argv[]){
 
     regfree(&regex);
     printf("Accepted: %s\n", nickname);
+
+    puts("Connecting...");
+    if (connect(fd_server, server_address->ai_addr, server_address->ai_addrlen)){
+        perror("Connect failed");
+        return EXIT_FAILURE;
+    }
+    freeaddrinfo(server_address);
+
+    puts("Connected.");
 
     {
         // https://datatracker.ietf.org/doc/html/rfc2812
