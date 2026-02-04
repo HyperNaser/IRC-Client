@@ -49,7 +49,7 @@ int main(int argc, char *argv[]){
 
     puts("Connected.");
 
-    char nickname[11];
+    char nickname[16];
     unsigned int nickname_len = 0;
     regex_t regex;
     // special = "[", "]", "\", "`", "_", "^", "{", "|", "}"
@@ -83,6 +83,50 @@ int main(int argc, char *argv[]){
 
     regfree(&regex);
     printf("Accepted: %s\n", nickname);
+
+    {
+        // https://datatracker.ietf.org/doc/html/rfc2812
+        char nick_msg[32];
+        char user_msg[64];
+        // NICK Wiz
+        sprintf(nick_msg, "NICK %s\r\n", nickname);
+        // USER guest 0 * :Ronnie Reagan
+        sprintf(user_msg, "USER %s 0 * :%s\r\n", nickname, nickname);
+
+        send(fd_server, nick_msg, strlen(nickname), 0);
+        send(fd_server, user_msg, strlen(user_msg), 0);
+    }
+
+    while (1) {
+        fd_set reads;
+        FD_ZERO(&reads);
+        FD_SET(fd_server, &reads);
+
+        struct timeval timeout;
+        timeout.tv_sec  = 0;
+        timeout.tv_usec = 100000;
+
+        if (select(fd_server + 1, &reads, NULL, NULL, &timeout) < 0){
+            perror("Select failed");
+            return EXIT_FAILURE;
+        }
+
+        if (FD_ISSET(fd_server, &reads)) {
+            char read[4096];
+            int bytes_received = recv(fd_server, read, sizeof(read), 0);
+            if (bytes_received < 1) {
+                puts("Connection closed.");
+                break;
+            }
+            printf("%.*s", bytes_received, read);
+        }
+
+        if (FD_ISSET(fileno(stdin), &reads)) {
+            char read[4096];
+            if (fgets(read, sizeof(read), stdin) == NULL) break;
+            send(fd_server, read, strlen(read), 0);
+        }
+    }
 
     return 0;
 }
