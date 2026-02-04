@@ -93,7 +93,7 @@ int main(int argc, char *argv[]){
         // USER guest 0 * :Ronnie Reagan
         sprintf(user_msg, "USER %s 0 * :%s\r\n", nickname, nickname);
 
-        send(fd_server, nick_msg, strlen(nickname), 0);
+        send(fd_server, nick_msg, strlen(nick_msg), 0);
         send(fd_server, user_msg, strlen(user_msg), 0);
     }
 
@@ -101,6 +101,7 @@ int main(int argc, char *argv[]){
         fd_set reads;
         FD_ZERO(&reads);
         FD_SET(fd_server, &reads);
+        FD_SET(fileno(stdin), &reads);
 
         struct timeval timeout;
         timeout.tv_sec  = 0;
