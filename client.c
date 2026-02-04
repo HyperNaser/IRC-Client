@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <stdio.h>
 #include <regex.h>
 #include <stdlib.h>
@@ -119,7 +120,26 @@ int main(int argc, char *argv[]){
                 puts("Connection closed.");
                 break;
             }
+
             printf("%.*s", bytes_received, read);
+
+            // PING :msg
+            char *ping = strstr(read, "PING :");
+            if (ping) {
+                if (ping == read || *(ping - 1) == '\n'){
+                    char *end_of_ping = strstr(ping, "\r\n");
+                    if (end_of_ping) {
+                        size_t ping_len = end_of_ping - ping + 2;
+                        char pong[64];
+                        if (ping_len < sizeof(pong)){
+                            memcpy(pong, ping, ping_len);
+                            pong[1] = 'O'; // PING -> PONG
+                            int sent = send(fd_server, pong, ping_len, 0);
+                            printf("%.*s", sent, pong);
+                        }
+                    }
+                }
+            }
         }
 
         if (FD_ISSET(fileno(stdin), &reads)) {
