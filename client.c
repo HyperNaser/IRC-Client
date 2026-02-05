@@ -6,6 +6,7 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <netdb.h>
+#include "irc_parser.h"
 
 static const char *SERVER_URL     = "irc.freenode.net";
 static const char *SERVER_PORT    = "6667";
@@ -114,31 +115,85 @@ int main(int argc, char *argv[]){
         }
 
         if (FD_ISSET(fd_server, &reads)) {
-            char read[4096];
-            int bytes_received = recv(fd_server, read, sizeof(read), 0);
+            static char read[4096];
+            static size_t read_len = 0;
+
+            ssize_t bytes_received = recv(fd_server, read + read_len, sizeof(read) - read_len, 0);
             if (bytes_received < 1) {
                 puts("Connection closed.");
                 break;
             }
 
-            printf("%.*s", bytes_received, read);
+            read_len += bytes_received;
 
-            // PING :msg
-            char *ping = strstr(read, "PING :");
-            if (ping) {
-                if (ping == read || *(ping - 1) == '\n'){
-                    char *end_of_ping = strstr(ping, "\r\n");
-                    if (end_of_ping) {
-                        size_t ping_len = end_of_ping - ping + 2;
-                        char pong[64];
-                        if (ping_len < sizeof(pong)){
-                            memcpy(pong, ping, ping_len);
-                            pong[1] = 'O'; // PING -> PONG
-                            int sent = send(fd_server, pong, ping_len, 0);
-                            printf("%.*s", sent, pong);
-                        }
+            size_t processed = 0;
+
+            while (processed < read_len) {
+                char *start = read + processed;
+                char *crlf = strstr(start, "\r\n");
+                if (!crlf) break;
+
+                size_t line_len = crlf - start;
+
+                IRCMessage msg = {0};
+
+                if (irc_parse(start, line_len, &msg)){
+                    switch (msg.command){
+                        case PING:
+                            {
+                                char pong[64];
+                                size_t pong_len = snprintf(pong, sizeof(pong),"PONG :%.*s\r\n",(int)msg.params[0].len, msg.params[0].ptr);
+                                if (pong_len > 0) send(fd_server, pong, pong_len, 0);
+                                if (pong_len > 0) printf("%.*s", (int)pong_len, pong);
+                                break;
+                            }
+                        case PRIVMSG:
+                            {
+                                printf("[%.*s] %.*s\n",
+                                        (int)msg.prefix.len, msg.prefix.ptr,
+                                        (int)msg.params[1].len, msg.params[1].ptr); 
+                                break;
+                            }
+                        case JOIN:
+                            {
+                                printf("[%.*s] joined %.*s\n",
+                                        (int)msg.prefix.len, msg.prefix.ptr,
+                                        (int)msg.params[0].len, msg.params[0].ptr);
+                                break;
+                            }
+
+                        case PART:
+                            {
+                                printf("[%.*s] left %.*s\n",
+                                        (int)msg.prefix.len, msg.prefix.ptr,
+                                        (int)msg.params[0].len, msg.params[0].ptr);
+                                break;
+                            }
+
+                        case NUMERIC:
+                            {
+                                printf("Server numeric %.*s: %.*s\n",
+                                        (int)msg.command_text.len, msg.command_text.ptr,
+                                        (int)msg.params[1].len, msg.params[1].ptr);
+                                break;
+                            }
+
+                        case OTHER:
+                        default:
+                            {
+                                printf("Other: %.*s\n",
+                                        (int)msg.command_text.len, msg.command_text.ptr);
+                                break;
+                            }
                     }
                 }
+
+                processed = (crlf - read) + 2;
+            }
+
+            if (processed > 0){
+                memmove(read, read + processed, read_len - processed);
+                read_len -= processed;
             }
         }
 
