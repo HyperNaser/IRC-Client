@@ -3,13 +3,35 @@
 #include <regex.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <netdb.h>
 #include "irc_parser.h"
 
+#define CLR_RESET   "\x1b[0m"
+
+#define CLR_RED     "\x1b[31m"
+#define CLR_GREEN   "\x1b[32m"
+#define CLR_YELLOW  "\x1b[33m"
+#define CLR_BLUE    "\x1b[34m"
+#define CLR_MAGENTA "\x1b[35m"
+#define CLR_CYAN    "\x1b[36m"
+#define CLR_GRAY    "\x1b[90m"
+
 static const char *SERVER_URL     = "irc.freenode.net";
 static const char *SERVER_PORT    = "6667";
+
+struct ChannelsNode{
+    char *name;
+    struct ChannelsNode *next;
+};
+
+void debug_print_all(IRCMessage *msg){
+    for (int i = 0; i < msg->param_count; i++) {
+        printf("(ARGUMENT %d) %.*s\n",i + 1, (int)msg->params[i].len, msg->params[i].ptr);
+    }
+}
 
 int main(int argc, char *argv[]){
     puts("Configuring remote address...");
@@ -148,34 +170,37 @@ int main(int argc, char *argv[]){
                             }
                         case PRIVMSG:
                             {
-                                printf("[%.*s] %.*s\n",
+                                printf(CLR_GREEN "[%.*s]" CLR_RESET " %.*s\n",
                                         (int)msg.prefix.len, msg.prefix.ptr,
                                         (int)msg.params[1].len, msg.params[1].ptr); 
+                                debug_print_all(&msg);
                                 break;
                             }
                         case JOIN:
                             {
-                                printf("[%.*s] joined %.*s\n",
+                                printf(CLR_GREEN "[%.*s]" CLR_RESET " joined %.*s\n",
                                         (int)msg.prefix.len, msg.prefix.ptr,
                                         (int)msg.params[0].len, msg.params[0].ptr);
+                                debug_print_all(&msg);
                                 break;
                             }
 
                         case PART:
                             {
-                                printf("[%.*s] left %.*s\n",
+                                printf(CLR_GREEN "[%.*s]" CLR_RESET " left %.*s\n",
                                         (int)msg.prefix.len, msg.prefix.ptr,
                                         (int)msg.params[0].len, msg.params[0].ptr);
+                                debug_print_all(&msg);
                                 break;
                             }
 
-                        case NUMERIC:
+                        case NUMERIC: // at one point I'm going to go through the codes and have better per-code formatting
                         case OTHER:
                         default:
                             {
-                                printf("%.*s: %.*s\n",
-                                        (int)msg.command_text.len, msg.command_text.ptr,
-                                        (int)msg.params[1].len, msg.params[1].ptr);
+                                printf("%.*s:\n",
+                                        (int)msg.command_text.len, msg.command_text.ptr);
+                                debug_print_all(&msg);
                                 break;
                             }
                     }
@@ -193,7 +218,26 @@ int main(int argc, char *argv[]){
         if (FD_ISSET(fileno(stdin), &reads)) {
             char read[4096];
             if (fgets(read, sizeof(read), stdin) == NULL) break;
-            send(fd_server, read, strlen(read), 0);
+
+            read[strcspn(read, "\n")] = 0;
+
+            if (read[0] == '/'){
+                char *cmd = strtok(&read[1], " ");
+                char *arg = strtok(NULL, " ");
+
+                if (strcasecmp(cmd, "join") == 0 && arg){
+                    char msg[64];
+                    int n = snprintf(msg, sizeof(msg), "JOIN %s\r\n", arg);
+                    if (n > 0) send(fd_server, msg, n, 0);
+                } else if (strcasecmp(cmd, "part") == 0 && arg) {
+                    char msg[64];
+                    int n = snprintf(msg, sizeof(msg), "PART %s\r\n", arg);
+                    if (n > 0) send(fd_server, msg, n, 0);
+                } else {
+                    printf("Uknown command: %s\n", cmd);
+                }
+            }
+            // send(fd_server, read, strlen(read), 0);
         }
     }
 
