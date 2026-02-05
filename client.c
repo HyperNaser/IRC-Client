@@ -144,7 +144,6 @@ int main(int argc, char *argv[]){
                                 char pong[64];
                                 size_t pong_len = snprintf(pong, sizeof(pong),"PONG :%.*s\r\n",(int)msg.params[0].len, msg.params[0].ptr);
                                 if (pong_len > 0) send(fd_server, pong, pong_len, 0);
-                                if (pong_len > 0) printf("%.*s", (int)pong_len, pong);
                                 break;
                             }
                         case PRIVMSG:
@@ -171,18 +170,12 @@ int main(int argc, char *argv[]){
                             }
 
                         case NUMERIC:
-                            {
-                                printf("Server numeric %.*s: %.*s\n",
-                                        (int)msg.command_text.len, msg.command_text.ptr,
-                                        (int)msg.params[1].len, msg.params[1].ptr);
-                                break;
-                            }
-
                         case OTHER:
                         default:
                             {
-                                printf("Other: %.*s\n",
-                                        (int)msg.command_text.len, msg.command_text.ptr);
+                                printf("%.*s: %.*s\n",
+                                        (int)msg.command_text.len, msg.command_text.ptr,
+                                        (int)msg.params[1].len, msg.params[1].ptr);
                                 break;
                             }
                     }
