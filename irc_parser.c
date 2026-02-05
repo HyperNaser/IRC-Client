@@ -65,15 +65,15 @@ int irc_parse(const char *buf, size_t len, IRCMessage *msg){
 
         span_set(&msg->command_text, start, p - start);
         msg->command = get_command(&msg->command_text);
-
-        if (p < end && *p == ' ') p++;
     }
 
     // params     =  *14( SPACE middle ) [ SPACE ":" trailing ]
     //            =/  14( SPACE middle ) [ SPACE [ ":" ] trailing ]
     while (p < end && msg->param_count < IRC_MAX_PARAMS) {
-        while (p < end && *p == ' ') p++;
-        if (p == end) break;
+        if (p < end && *p == ' ') p++;
+        else break;
+        // while (p < end && *p == ' ') p++;
+        // if (p == end) break;
 
         if (p < end && *p == ':') {
             p++;
