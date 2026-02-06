@@ -31,6 +31,7 @@ static IRCCommand get_command(const Span *cmd){
     if (span_eq(cmd, "PRIVMSG")) return PRIVMSG;
     if (span_eq(cmd, "JOIN"))    return JOIN;
     if (span_eq(cmd, "PART"))    return PART;
+    if (span_eq(cmd, "NICK"))    return NICK;
     if (is_numeric(cmd))         return NUMERIC;
     return OTHER;
 }

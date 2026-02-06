@@ -148,7 +148,6 @@ int main(int argc, char *argv[]){
         } while (res);
     }
 
-    regfree(&regex);
     printf("Accepted: %s\n", nickname);
 
     puts("Connecting...");
@@ -160,18 +159,12 @@ int main(int argc, char *argv[]){
 
     puts("Connected.");
 
-    {
-        // https://datatracker.ietf.org/doc/html/rfc2812
-        char nick_msg[32];
-        char user_msg[64];
-        // NICK Wiz
-        sprintf(nick_msg, "NICK %s\r\n", nickname);
-        // USER guest 0 * :Ronnie Reagan
-        sprintf(user_msg, "USER %s 0 * :%s\r\n", nickname, nickname);
+    // https://datatracker.ietf.org/doc/html/rfc2812
 
-        send(fd_server, nick_msg, strlen(nick_msg), 0);
-        send(fd_server, user_msg, strlen(user_msg), 0);
-    }
+    // NICK Wiz
+    dprintf(fd_server, "NICK %s\r\n", nickname);
+    // USER guest 0 * :Ronnie Reagan
+    dprintf(fd_server, "USER %s 0 * :%s\r\n", nickname, nickname);
 
     ChannelsNode *channels = NULL;
 
@@ -270,7 +263,14 @@ int main(int argc, char *argv[]){
                                 debug_print_all(&msg);
                                 break;
                             }
-
+                        case NICK:
+                            {
+                                const char *bang = memchr(msg.prefix.ptr, '!', msg.prefix.len);
+                                size_t prefix_len = bang ? (size_t)(bang - msg.prefix.ptr) : msg.prefix.len;
+                                printf(CLR_GREEN "[%.*s]" CLR_RESET " is now known as " CLR_GREEN "[%.*s]\n" CLR_RESET,
+                                        (int)prefix_len, msg.prefix.ptr,
+                                        (int)msg.params[0].len, msg.params[0].ptr);
+                            }
                         case NUMERIC: // at one point I'm going to go through the codes and have better per-code formatting
                         case OTHER:
                         default:
@@ -299,8 +299,8 @@ int main(int argc, char *argv[]){
             input[strcspn(input, "\n")] = 0;
 
             if (input[0] == '/'){
-                char *cmd = strtok(&input[1], " ");
-                char *arg = strtok(NULL, " ");
+                char *cmd = strtok(&input[1], " \r\n\t");
+                char *arg = strtok(NULL, " \r\n\t");
 
                 if (strcasecmp(cmd, "join") == 0 && arg){
                     dprintf(fd_server, "JOIN %s\r\n", arg);
@@ -319,7 +319,15 @@ int main(int argc, char *argv[]){
                     dprintf(fd_server, "PART %s\r\n", target);
                 } else if (strcasecmp(cmd, "list") == 0) {
                     print_channels(channels);
-                } else {
+                } else if (strcasecmp(cmd, "nick") == 0 && arg) {
+                    int res = regexec(&regex, arg, 0, NULL, 0);
+                    if (!res) {
+                        dprintf(fd_server, "NICK %s\r\n", arg);
+                        nickname_len = strlen(arg);
+                        memset(nickname, 0, sizeof(nickname));
+                        strcpy(nickname, arg);
+                    }
+                }else {
                     printf("Uknown command: %s\n", cmd);
                 }
             }
