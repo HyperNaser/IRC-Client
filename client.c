@@ -22,15 +22,67 @@
 static const char *SERVER_URL     = "irc.freenode.net";
 static const char *SERVER_PORT    = "6667";
 
-struct ChannelsNode{
+typedef struct ChannelsNode{
     char *name;
+    size_t len;
     struct ChannelsNode *next;
-};
+}ChannelsNode;
 
 void debug_print_all(IRCMessage *msg){
     for (int i = 0; i < msg->param_count; i++) {
         printf("(ARGUMENT %d) %.*s\n",i + 1, (int)msg->params[i].len, msg->params[i].ptr);
     }
+}
+
+int add_channel(ChannelsNode **head, const char *channel, const size_t len){
+    if (!head || !channel) return 0;
+
+    ChannelsNode *new_node = malloc(sizeof(ChannelsNode));
+    if (!new_node) return 0;
+
+    new_node->name = strndup(channel, len);
+    new_node->len = len;
+
+    if (!new_node->name) { free(new_node); return 0;}
+    new_node->next = (*head);
+
+    (*head) = new_node;
+    return 1;
+}
+
+int remove_channel(ChannelsNode **head, const char *channel, const size_t len){
+    if (!(*head)) return 0;
+
+    if (len == (*head)->len && strncasecmp((*head)->name, channel, len) == 0) {
+        ChannelsNode *temp = (*head);
+        (*head) = (*head)->next;
+        if (temp->name) free(temp->name);
+        free(temp);
+    } else {
+        ChannelsNode *cur = (*head);
+
+        while (cur->next && len == cur->next->len && strncasecmp(cur->next->name, channel, len)) {
+            cur = cur->next;
+        }
+
+        if (cur->next) {
+            ChannelsNode *temp = cur->next;
+            cur->next = cur->next->next;
+            if (temp->name) free(temp->name);
+            free(temp);
+        } else return 0;
+    }
+
+    return 1;
+}
+
+void print_channels(const ChannelsNode *head){
+    puts("You are in the current channels: ");
+    while (head) {
+        printf("%s, ", head->name);
+        head = head->next;
+    }
+    putchar('\n');
 }
 
 int main(int argc, char *argv[]){
@@ -87,7 +139,7 @@ int main(int argc, char *argv[]){
                     int c;
                     while ((c = getchar()) != '\n' && c != EOF);
                 } else {
-                    nickname[strcspn(nickname, "\n")] = 0;
+                    nickname[--nickname_len] = 0;
                     res = regexec(&regex, nickname, 0, NULL, 0);
                 }
             } else {
@@ -120,6 +172,8 @@ int main(int argc, char *argv[]){
         send(fd_server, nick_msg, strlen(nick_msg), 0);
         send(fd_server, user_msg, strlen(user_msg), 0);
     }
+
+    ChannelsNode *channels = NULL;
 
     while (1) {
         fd_set reads;
@@ -181,15 +235,38 @@ int main(int argc, char *argv[]){
                                 printf(CLR_GREEN "[%.*s]" CLR_RESET " joined %.*s\n",
                                         (int)msg.prefix.len, msg.prefix.ptr,
                                         (int)msg.params[0].len, msg.params[0].ptr);
+                                const char *bang = memchr(msg.prefix.ptr, '!', msg.prefix.len);
+                                size_t prefix_len = bang ? (size_t)(bang - msg.prefix.ptr) : msg.prefix.len;
+                                if (prefix_len == nickname_len && strncasecmp(msg.prefix.ptr, nickname, nickname_len) == 0){
+                                    if (!add_channel(&channels, msg.params[0].ptr, msg.params[0].len)) {
+                                        printf("Failed to add %.*s", (int)msg.params[0].len, msg.params[0].ptr);
+                                    }
+                                } else {
+                                    printf("prefix_len = %d\nnickname_len = %d\n", (int)prefix_len, nickname_len);
+                                    printf(CLR_RED "[%.*s] and [%.*s] are not the same\n" CLR_RESET,
+                                            nickname_len, msg.prefix.ptr,
+                                            nickname_len, nickname);
+                                }
                                 debug_print_all(&msg);
                                 break;
                             }
-
                         case PART:
                             {
                                 printf(CLR_GREEN "[%.*s]" CLR_RESET " left %.*s\n",
                                         (int)msg.prefix.len, msg.prefix.ptr,
                                         (int)msg.params[0].len, msg.params[0].ptr);
+                                const char *bang = memchr(msg.prefix.ptr, '!', msg.prefix.len);
+                                size_t prefix_len = bang ? (size_t)(bang - msg.prefix.ptr) : msg.prefix.len;
+                                if (prefix_len == nickname_len && strncasecmp(msg.prefix.ptr, nickname, nickname_len) == 0){
+                                    if (!remove_channel(&channels, msg.params[0].ptr, msg.params[0].len)){
+                                        printf("Failed to remove %.*s", (int)msg.params[0].len, msg.params[0].ptr);
+                                    }
+                                } else {
+                                    printf("prefix_len = %d\nnickname_len = %d\n", (int)prefix_len, nickname_len);
+                                    printf(CLR_RED "[%.*s] and [%.*s] are not the same\n" CLR_RESET,
+                                            nickname_len, msg.prefix.ptr,
+                                            nickname_len, nickname);
+                                }
                                 debug_print_all(&msg);
                                 break;
                             }
@@ -216,23 +293,32 @@ int main(int argc, char *argv[]){
         }
 
         if (FD_ISSET(fileno(stdin), &reads)) {
-            char read[4096];
-            if (fgets(read, sizeof(read), stdin) == NULL) break;
+            char input[4096];
+            if (fgets(input, sizeof(input), stdin) == NULL) break;
 
-            read[strcspn(read, "\n")] = 0;
+            input[strcspn(input, "\n")] = 0;
 
-            if (read[0] == '/'){
-                char *cmd = strtok(&read[1], " ");
+            if (input[0] == '/'){
+                char *cmd = strtok(&input[1], " ");
                 char *arg = strtok(NULL, " ");
 
                 if (strcasecmp(cmd, "join") == 0 && arg){
-                    char msg[64];
-                    int n = snprintf(msg, sizeof(msg), "JOIN %s\r\n", arg);
-                    if (n > 0) send(fd_server, msg, n, 0);
-                } else if (strcasecmp(cmd, "part") == 0 && arg) {
-                    char msg[64];
-                    int n = snprintf(msg, sizeof(msg), "PART %s\r\n", arg);
-                    if (n > 0) send(fd_server, msg, n, 0);
+                    dprintf(fd_server, "JOIN %s\r\n", arg);
+                } else if (strcasecmp(cmd, "part") == 0) {
+                    const char *target = NULL;
+
+                    if (arg) {
+                        target = arg;
+                    } else if (channels) {
+                        target = channels->name;
+                    } else {
+                        puts("Not in any channels.");
+                        continue;
+                    }
+
+                    dprintf(fd_server, "PART %s\r\n", target);
+                } else if (strcasecmp(cmd, "list") == 0) {
+                    print_channels(channels);
                 } else {
                     printf("Uknown command: %s\n", cmd);
                 }
