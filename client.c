@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <regex.h>
 #include <stdlib.h>
@@ -271,6 +272,14 @@ int main(int argc, char *argv[]){
                                         (int)prefix_len, msg.prefix.ptr,
                                         (int)msg.params[0].len, msg.params[0].ptr);
                             }
+                        case QUIT:
+                            {
+                                const char *bang = memchr(msg.prefix.ptr, '!', msg.prefix.len);
+                                size_t prefix_len = bang ? (size_t)(bang - msg.prefix.ptr) : msg.prefix.len;
+                                printf(CLR_GREEN "[%.*s]" CLR_RESET " has left IRC: " CLR_MAGENTA "%.*s\n" CLR_RESET,
+                                        (int)prefix_len, msg.prefix.ptr,
+                                        (int)msg.params[0].len, msg.params[0].ptr);
+                            }
                         case NUMERIC: // at one point I'm going to go through the codes and have better per-code formatting
                         case OTHER:
                         default:
@@ -300,7 +309,7 @@ int main(int argc, char *argv[]){
 
             if (input[0] == '/'){
                 char *cmd = strtok(&input[1], " \r\n\t");
-                char *arg = strtok(NULL, " \r\n\t");
+                char *arg = strtok(NULL, "\r\n\t");
 
                 if (strcasecmp(cmd, "join") == 0 && arg){
                     dprintf(fd_server, "JOIN %s\r\n", arg);
@@ -327,7 +336,12 @@ int main(int argc, char *argv[]){
                         memset(nickname, 0, sizeof(nickname));
                         strcpy(nickname, arg);
                     }
-                }else {
+                } else if (strcasecmp(cmd, "quit") == 0) {
+                    const char *reason = arg ? arg : "Leaving";
+                    dprintf(fd_server, "QUIT :%s\r\n", reason);
+                    close(fd_server);
+                    return EXIT_SUCCESS;
+                } else {
                     printf("Uknown command: %s\n", cmd);
                 }
             } else {
