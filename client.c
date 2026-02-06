@@ -330,8 +330,14 @@ int main(int argc, char *argv[]){
                 }else {
                     printf("Uknown command: %s\n", cmd);
                 }
+            } else {
+                // PRIVMSG channel :message
+                if (channels){
+                    dprintf(fd_server, "PRIVMSG %s :%s\r\n", channels->name, input);
+                } else {
+                    puts("You're not in any channels, please join one");
+                }
             }
-            // send(fd_server, read, strlen(read), 0);
         }
     }
 
